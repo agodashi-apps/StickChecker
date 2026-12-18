@@ -1,0 +1,16 @@
+# Build & runtime artifacts
+build/
+dist/
+__pycache__/
+*.py[cod]
+*.spec
+version/build_id.txt
+
+# Internal development notes (not for public repo)
+仕様書.md
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
