@@ -1,0 +1,16 @@
+{
+  "name": "StickChecker",
+  "title": "StickChecker",
+  "status": "公開中",
+  "started": "2026-12-17",
+  "platform": "Windows",
+  "local_git": "StickChecker",
+  "github": "agodashi-apps/StickChecker",
+  "github_source": true,
+  "dist": "dist/StickChecker.exe",
+  "bin": "StickChecker/StickChecker.exe",
+  "shortcut": true,
+  "desktop": false,
+  "version_file": "version/version.txt",
+  "version": "1.6.0"
+}
