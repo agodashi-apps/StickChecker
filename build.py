@@ -152,6 +152,43 @@ def build():
     print(f"ビルド完了: {os.path.abspath(exe)}")
     print(f"配布ZIP作成: {os.path.abspath(zip_path)}")
 
+    # ふだん使うのは I:\Dev\bin の exe。bin へコピーする（起動中だったら起動し直す）
+    to_bin("if_running", built=exe)
+
+
+def to_bin(launch=True, built=None):
+    """ビルドした物を I:\\Dev\\bin へコピーする（ふだん使うのは bin の exe。決まりは I:\\Dev\\AGENTS.md）。
+    update_bin.py が、起動中の bin の exe を閉じ、コピー、ショートカットと app.json の版の更新、
+    家のサーバへの push、bin の exe の起動までする。
+    launch：True ならコピーのあと起動、"if_running" なら起動中だったときだけ起動し直す。
+    built：今回ビルドした物（exe の名前に版番号が付くアプリ用。app.json の dist を書き換える）。
+    bin を使わない（app.json に bin が無い）・失敗したときは False"""
+    import json, os, subprocess, sys
+    here = os.path.dirname(os.path.abspath(__file__))
+    try:
+        with open(os.path.join(here, "app.json"), encoding="utf-8") as f:
+            app = json.load(f)
+    except (OSError, ValueError):
+        return False
+    if not app.get("bin"):
+        return False
+    tool, d = None, here
+    while tool is None:
+        if os.path.exists(os.path.join(d, "shared", "Tools", "appmgr", "update_bin.py")):
+            tool = os.path.join(d, "shared", "Tools", "appmgr", "update_bin.py")
+        elif os.path.dirname(d) == d:
+            print("警告: update_bin.py が見つからないので、bin へコピーしませんでした。")
+            return False
+        else:
+            d = os.path.dirname(d)
+    cmd = [sys.executable, tool, app["name"], "--yes", "--launch" if launch is True else "--relaunch"]
+    if built:
+        cmd += ["--dist", os.path.abspath(built)]
+    r = subprocess.run(cmd, stdin=subprocess.DEVNULL)
+    if r.returncode:
+        print("警告: bin へのコピーに失敗しました。")
+    return r.returncode == 0
+
 
 if __name__ == "__main__":
     build()
