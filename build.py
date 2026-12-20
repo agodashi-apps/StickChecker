@@ -16,7 +16,7 @@ BUILD_ID_FILE = os.path.join(VER_DIR, "build_id.txt")
 ICON_FILE = os.path.join(IMG_DIR, "app.ico")
 VERSION_INFO_FILE = os.path.join(BUILD_DIR, "file_version_info.txt")
 LEAKCHECK = os.environ.get("LEAKCHECK_SCRIPT") or os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "..", "_Tools", "leakcheck", "leakcheck.py"
+    os.path.dirname(os.path.abspath(__file__)), "..", "..", "shared", "Tools", "leakcheck", "leakcheck.py"
 )
 
 
