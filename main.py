@@ -12,13 +12,14 @@ from logging.handlers import RotatingFileHandler
 import os
 import sys
 import traceback
+import webbrowser
 
 from PySide6.QtCore import Qt, QTimer, QByteArray, QLockFile, QRectF, QPointF
 from PySide6.QtGui import QColor, QIcon, QPalette, QPixmap, QPainter, QPainterPath, QPen, QFont
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
     QLabel, QPushButton, QComboBox, QCheckBox, QDoubleSpinBox, QFrame, QDialog,
-    QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView,
+    QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView, QPlainTextEdit,
     QFileDialog, QMessageBox, QListWidget, QListWidgetItem, QSizePolicy,
 )
 
@@ -28,6 +29,7 @@ from sc_analyzer import (
 )
 from sc_i18n import LANGUAGES, set_lang, get_lang, tr
 from sc_input import PollingEngine, buttons_label, get_button_label
+import sc_update
 from sc_widgets import (
     StickVisualizer, ButtonPanel, DirectionHeatmap, TimelineWidget,
     BG_MAIN, BG_CARD, BG_INPUT, BORDER, TEXT_MAIN, TEXT_MUTED,
@@ -185,8 +187,56 @@ def build_about_links_widget(parent=None, link_color="#60a5fa"):
     return box
 
 
+class UpdateDialog(QDialog):
+    def __init__(self, current_ver, new_ver, notes, url, on_skip=None, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(tr("upd_title"))
+        self.setMinimumWidth(420)
+        self.setStyleSheet(
+            f"QDialog, QWidget {{ background:{BG_MAIN}; color:{TEXT_MAIN}; font-family:'Yu Gothic UI','Segoe UI','Meiryo'; }}"
+            f"QLabel {{ background:transparent; border:none; }}"
+            f"QPlainTextEdit {{ background:{BG_CARD}; color:{TEXT_MAIN}; border:1px solid {BORDER}; border-radius:6px; padding:6px; }}"
+            f"QPushButton {{ background:{BG_INPUT}; color:{TEXT_MAIN}; border:1px solid {BORDER}; border-radius:6px; padding:5px 12px; }}"
+            f"QPushButton:hover {{ border-color:{ACCENT_BLUE}; }}"
+            f"QPushButton#primaryBtn {{ background:{ACCENT_BLUE}; color:#ffffff; border:none; font-weight:bold; }}"
+        )
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 18, 18, 16)
+        layout.setSpacing(10)
+
+        lbl = QLabel(tr("upd_available", ver=new_ver, cur=current_ver))
+        lbl.setWordWrap(True)
+        font = lbl.font()
+        font.setBold(True)
+        lbl.setFont(font)
+        layout.addWidget(lbl)
+
+        if notes:
+            te = QPlainTextEdit(notes)
+            te.setReadOnly(True)
+            te.setMaximumHeight(160)
+            layout.addWidget(te)
+
+        btn_row = QHBoxLayout()
+        btn_row.setSpacing(8)
+        if on_skip is not None:
+            btn_skip = QPushButton(tr("upd_skip"))
+            btn_skip.clicked.connect(lambda: (on_skip(), self.reject()))
+            btn_row.addWidget(btn_skip)
+        btn_row.addStretch()
+        btn_open = QPushButton(tr("upd_open"))
+        btn_open.setObjectName("primaryBtn")
+        btn_open.clicked.connect(lambda: (webbrowser.open(url), self.accept()))
+        btn_row.addWidget(btn_open)
+        btn_close = QPushButton(tr("upd_close"))
+        btn_close.clicked.connect(self.reject)
+        btn_row.addWidget(btn_close)
+        layout.addLayout(btn_row)
+
+
 class AboutDialog(QDialog):
-    def __init__(self, app_name, version, icon_path, parent=None):
+    def __init__(self, app_name, version, icon_path, on_check_update=None, parent=None):
         super().__init__(parent)
         self.setWindowTitle(tr("about_title"))
         self.setStyleSheet(
@@ -222,11 +272,15 @@ class AboutDialog(QDialog):
         text_layout.addWidget(build_about_links_widget(self))
         text_layout.addStretch()
 
+        btn_layout = QHBoxLayout()
+        if on_check_update is not None:
+            btn_upd = QPushButton(tr("upd_check_btn"))
+            btn_upd.clicked.connect(lambda: (self.accept(), on_check_update()))
+            btn_layout.addWidget(btn_upd)
+        btn_layout.addStretch()
         btn_ok = QPushButton("OK")
         btn_ok.setFixedWidth(80)
         btn_ok.clicked.connect(self.accept)
-        btn_layout = QHBoxLayout()
-        btn_layout.addStretch()
         btn_layout.addWidget(btn_ok)
         text_layout.addLayout(btn_layout)
 
@@ -273,6 +327,13 @@ class MainWindow(QMainWindow):
         self._timer.setInterval(16)  # ~60fps UI更新
         self._timer.timeout.connect(self._on_tick)
         self._timer.start()
+
+        # 更新チェック（GitHub Releases）
+        self._update_told = ""
+        self.updater = sc_update.UpdateChecker(self.version, self)
+        self.updater.found.connect(self._on_update_found)
+        self.updater.finished.connect(self._on_update_checked)
+        QTimer.singleShot(sc_update.FIRST_DELAY_MS, self._auto_check_update)
 
     def _read_version(self):
         p = os.path.join(self.base_dir, "version", "version.txt")
@@ -683,8 +744,34 @@ class MainWindow(QMainWindow):
 
     def _show_about(self):
         icon_path = os.path.join(self.base_dir, "img", "app.ico")
-        dlg = AboutDialog(PRODUCT_NAME, self.version, icon_path, self)
+        dlg = AboutDialog(PRODUCT_NAME, self.version, icon_path,
+                          on_check_update=lambda: self.updater.check(manual=True), parent=self)
         dlg.exec()
+
+    def _auto_check_update(self):
+        if self.settings.get("update_check", True):
+            self.updater.check(manual=False)
+
+    def _on_update_found(self, ver, notes, url, manual):
+        if not manual and (ver == self.settings.get("update_skip") or ver == self._update_told):
+            return
+        self._update_told = ver
+
+        def skip():
+            self.settings["update_skip"] = ver
+            save_settings(self.settings)
+
+        dlg = UpdateDialog(self.version, ver, notes, url,
+                           on_skip=None if manual else skip, parent=self)
+        dlg.exec()
+
+    def _on_update_checked(self, ok, why, manual):
+        if not manual:
+            return
+        if not ok:
+            QMessageBox.warning(self, tr("upd_check_btn"), f"{tr('upd_failed')}\n{why}")
+        elif not self._update_told or not sc_update.newer(self._update_told, self.version):
+            QMessageBox.information(self, tr("upd_check_btn"), tr("upd_latest", ver=self.version))
 
     def _on_lang_changed(self, *_args):
         code = self.combo_lang.currentData() or "ja"
