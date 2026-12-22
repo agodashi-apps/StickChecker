@@ -1100,9 +1100,25 @@ def get_lang():
     return _CURRENT_LANG
 
 
+_ABOUT_I18N = {
+    "ja":    {"about_btn": "情報", "about_title": "バージョン情報", "about_ver": "バージョン"},
+    "en":    {"about_btn": "About", "about_title": "About", "about_ver": "Version"},
+    "zh_CN": {"about_btn": "关于", "about_title": "关于", "about_ver": "版本"},
+    "zh_TW": {"about_btn": "關於", "about_title": "關於", "about_ver": "版本"},
+    "ko":    {"about_btn": "정보", "about_title": "정보", "about_ver": "버전"},
+    "es":    {"about_btn": "Acerca de", "about_title": "Acerca de", "about_ver": "Versión"},
+    "fr":    {"about_btn": "À propos", "about_title": "À propos", "about_ver": "Version"},
+    "de":    {"about_btn": "Über", "about_title": "Über", "about_ver": "Version"},
+    "pt":    {"about_btn": "Sobre", "about_title": "Sobre", "about_ver": "Versão"},
+    "it":    {"about_btn": "Info", "about_title": "Informazioni", "about_ver": "Versione"},
+}
+
+
 def tr(key, **kwargs):
     tbl = _STRINGS.get(_CURRENT_LANG) or _STRINGS["en"]
     txt = tbl.get(key)
+    if txt is None:
+        txt = _ABOUT_I18N.get(_CURRENT_LANG, _ABOUT_I18N["en"]).get(key)
     if txt is None:
         txt = _STRINGS["en"].get(key)
     if txt is None:

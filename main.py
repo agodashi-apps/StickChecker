@@ -13,16 +13,16 @@ import os
 import sys
 import traceback
 
-from PySide6.QtCore import Qt, QTimer, QByteArray, QLockFile
-from PySide6.QtGui import QColor, QIcon, QPalette
+from PySide6.QtCore import Qt, QTimer, QByteArray, QLockFile, QRectF, QPointF
+from PySide6.QtGui import QColor, QIcon, QPalette, QPixmap, QPainter, QPainterPath, QPen, QFont
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
-    QLabel, QPushButton, QComboBox, QCheckBox, QDoubleSpinBox, QFrame,
+    QLabel, QPushButton, QComboBox, QCheckBox, QDoubleSpinBox, QFrame, QDialog,
     QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView,
     QFileDialog, QMessageBox, QListWidget, QListWidgetItem, QSizePolicy,
 )
 
-from app_info import APP_NAME, APP_TITLE
+from app_info import APP_NAME, APP_TITLE, PRODUCT_NAME, COPYRIGHT
 from sc_analyzer import (
     InputAnalyzer, ONE_FRAME_MS, DEFAULT_AC_THRESHOLD_MS, evaluate_ac_entry,
 )
@@ -93,6 +93,144 @@ def apply_dark_palette(app):
     pal.setColor(QPalette.Highlight, QColor(ACCENT_BLUE))
     pal.setColor(QPalette.HighlightedText, QColor("white"))
     app.setPalette(pal)
+
+
+ABOUT_LINKS = (
+    ("web", "https://agodashi-apps.github.io/"),
+    ("note", "https://note.com/agodashi_nabe"),
+    ("x", "https://x.com/NewAgodashi"),
+)
+
+
+def make_about_link_pixmap(kind, size=16):
+    dpr = 2
+    pm = QPixmap(size * dpr, size * dpr)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.scale(dpr * size / 16.0, dpr * size / 16.0)
+
+    if kind == "web":
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#2563eb"))
+        p.drawRoundedRect(QRectF(0.5, 0.5, 15.0, 15.0), 3.5, 3.5)
+        p.setPen(QPen(QColor("#ffffff"), 1.15))
+        p.setBrush(Qt.NoBrush)
+        p.drawEllipse(QRectF(3.0, 3.0, 10.0, 10.0))
+        p.drawEllipse(QRectF(5.6, 3.0, 4.8, 10.0))
+        p.drawLine(QPointF(3.1, 8.0), QPointF(12.9, 8.0))
+    elif kind == "note":
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#41c9b4"))
+        p.drawRoundedRect(QRectF(0.5, 0.5, 15.0, 15.0), 3.5, 3.5)
+        p.setPen(QPen(QColor("#ffffff"), 2.1, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        p.setBrush(Qt.NoBrush)
+        path = QPainterPath()
+        path.moveTo(4.7, 11.4)
+        path.lineTo(4.7, 5.2)
+        path.moveTo(4.7, 6.7)
+        path.cubicTo(5.6, 5.1, 7.6, 4.9, 9.2, 5.2)
+        path.cubicTo(10.7, 5.5, 11.3, 6.4, 11.3, 7.8)
+        path.lineTo(11.3, 11.4)
+        p.drawPath(path)
+    elif kind == "x":
+        p.setPen(QPen(QColor("#555555"), 0.8))
+        p.setBrush(QColor("#111111"))
+        p.drawRoundedRect(QRectF(0.5, 0.5, 15.0, 15.0), 3.5, 3.5)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#ffffff"))
+        bar = QPainterPath()
+        bar.moveTo(3.6, 3.4)
+        bar.lineTo(6.1, 3.4)
+        bar.lineTo(12.4, 12.6)
+        bar.lineTo(9.9, 12.6)
+        bar.closeSubpath()
+        p.drawPath(bar)
+        p.setPen(QPen(QColor("#ffffff"), 1.35, Qt.SolidLine, Qt.FlatCap))
+        p.drawLine(QPointF(11.9, 3.6), QPointF(4.1, 12.4))
+
+    p.end()
+    pm.setDevicePixelRatio(dpr)
+    return pm
+
+
+def build_about_links_widget(parent=None, link_color="#60a5fa"):
+    box = QWidget(parent)
+    vbox = QVBoxLayout(box)
+    vbox.setContentsMargins(0, 6, 0, 4)
+    vbox.setSpacing(5)
+
+    sep = QFrame(box)
+    sep.setFrameShape(QFrame.HLine)
+    sep.setStyleSheet(f"background:{BORDER}; max-height:1px; border:none;")
+    vbox.addWidget(sep)
+
+    for kind, url in ABOUT_LINKS:
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(7)
+        ico = QLabel(box)
+        ico.setPixmap(make_about_link_pixmap(kind, 16))
+        ico.setFixedSize(18, 18)
+        ico.setAlignment(Qt.AlignCenter)
+        row.addWidget(ico)
+
+        lbl = QLabel(f'<a href="{url}" style="color:{link_color}; text-decoration:none;">{url}</a>', box)
+        lbl.setOpenExternalLinks(True)
+        lbl.setTextInteractionFlags(Qt.TextBrowserInteraction)
+        lbl.setCursor(Qt.PointingHandCursor)
+        row.addWidget(lbl, 1)
+        vbox.addLayout(row)
+
+    return box
+
+
+class AboutDialog(QDialog):
+    def __init__(self, app_name, version, icon_path, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(tr("about_title"))
+        self.setStyleSheet(
+            f"QDialog, QWidget {{ background:{BG_MAIN}; color:{TEXT_MAIN}; font-family:'Yu Gothic UI','Segoe UI','Meiryo'; }}"
+            f"QLabel {{ background:transparent; border:none; }}"
+            f"QPushButton {{ background:{BG_INPUT}; color:{TEXT_MAIN}; border:1px solid {BORDER}; border-radius:6px; padding:5px 14px; }}"
+            f"QPushButton:hover {{ border-color:{ACCENT_BLUE}; }}"
+        )
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setSpacing(20)
+
+        icon_label = QLabel()
+        if os.path.exists(icon_path):
+            icon_label.setPixmap(QIcon(icon_path).pixmap(64, 64))
+        layout.addWidget(icon_label, 0, Qt.AlignTop)
+
+        text_layout = QVBoxLayout()
+        name_label = QLabel(app_name)
+        font = name_label.font()
+        font.setPointSize(12)
+        font.setBold(True)
+        name_label.setFont(font)
+        text_layout.addWidget(name_label)
+
+        text_layout.addWidget(QLabel(f"{tr('about_ver')}: {version}"))
+
+        copy_label = QLabel(f"{COPYRIGHT}\nAll rights reserved.")
+        copy_label.setStyleSheet(f"color:{TEXT_MUTED};")
+        text_layout.addWidget(copy_label)
+
+        text_layout.addWidget(build_about_links_widget(self))
+        text_layout.addStretch()
+
+        btn_ok = QPushButton("OK")
+        btn_ok.setFixedWidth(80)
+        btn_ok.clicked.connect(self.accept)
+        btn_layout = QHBoxLayout()
+        btn_layout.addStretch()
+        btn_layout.addWidget(btn_ok)
+        text_layout.addLayout(btn_layout)
+
+        layout.addLayout(text_layout)
 
 
 class MainWindow(QMainWindow):
@@ -219,6 +357,10 @@ class MainWindow(QMainWindow):
         self.btn_reset = QPushButton()
         self.btn_reset.clicked.connect(self._reset_stats)
         top.addWidget(self.btn_reset)
+
+        self.btn_about = QPushButton()
+        self.btn_about.clicked.connect(self._show_about)
+        top.addWidget(self.btn_about)
 
         root.addWidget(top_card)
 
@@ -501,6 +643,7 @@ class MainWindow(QMainWindow):
         self.chk_topmost.setToolTip(tr("topmost_tip"))
         self.btn_export.setText(tr("csv_save"))
         self.btn_reset.setText(tr("reset"))
+        self.btn_about.setText(tr("about_btn"))
 
         self._update_viz_title(self.combo_mode.currentData() or "stick")
         self.lbl_stat_total.setText(tr("stat_total"))
@@ -537,6 +680,11 @@ class MainWindow(QMainWindow):
         self._last_hist_seq = -1
         if self._last_snapshot:
             self._render_history(self._last_snapshot["analysis"]["history"])
+
+    def _show_about(self):
+        icon_path = os.path.join(self.base_dir, "img", "app.ico")
+        dlg = AboutDialog(PRODUCT_NAME, self.version, icon_path, self)
+        dlg.exec()
 
     def _on_lang_changed(self, *_args):
         code = self.combo_lang.currentData() or "ja"
